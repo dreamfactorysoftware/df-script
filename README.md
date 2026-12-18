@@ -47,10 +47,21 @@ the service runs:
 - df-email: a mail command in a local email service configuration (the instance's default command is used);
 - df-core and df-sqldb: SQLite database files outside the SQLite storage folder, and connection statements with
   `ATTACH` or `VACUUM INTO`;
+- df-sqldb (MySQL, MariaDB, SingleStore): the driver options `PDO::MYSQL_ATTR_LOCAL_INFILE` and
+  `PDO::MYSQL_ATTR_LOCAL_INFILE_DIRECTORY`;
+- df-sqldb (PostgreSQL, AlloyDB) and df-aws (Redshift): host, port and SSL mode values with spaces, `;`, quotes or
+  backslashes, and database, charset and application name values with quotes or backslashes;
 - df-hana and df-trino: ODBC driver paths other than the installed driver (registered driver names still work);
-  df-hana, df-databricks and df-trino: connection values with `;`, `{`, `}` or line breaks;
-- df-rws: base and OAuth2 token URLs other than http and https, and cURL options that use files, sockets or engines of
+  df-hana, df-databricks and df-trino: driver names and connection values with `;`, `{`, `}` or line breaks;
+- df-snowflake: `;` in the hostname, account, database, schema, warehouse or role, and private key files other than
+  a file in the storage folder;
+- df-mongodb: the `autoEncryption` driver option;
+- df-soap: the `typemap` and `classmap` options, and WSDLs other than http(s) URLs or files in `storage/wsdl`;
+- df-rws and df-couchdb: URLs other than http and https, and cURL options that use files, sockets or engines of
   the instance, set the URL or protocols, or take a callback;
+- df-bigquery: client options other than plain values, and credentials whose credential source reads a local file
+  or runs a program;
+- df-file: local file service root folders outside the storage folder;
 - df-mcp-server: function tools, which are then not sent to the daemon and cannot be saved enabled.
 
 See the README of each package. The setting is read for all of them by `DreamFactory\Core\Utility\ScriptingSetting`
