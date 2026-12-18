@@ -2,9 +2,9 @@
 
 namespace DreamFactory\Core\Script\Models;
 
-use DreamFactory\Core\Exceptions\ServiceUnavailableException;
 use DreamFactory\Core\Models\BaseServiceConfigModel;
 use DreamFactory\Core\Models\ServiceCacheConfig;
+use DreamFactory\Core\Script\Components\DisabledEngines;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -71,19 +71,7 @@ class ScriptConfig extends BaseServiceConfigModel
      */
     public static function setConfig($id, $config, $local_config = null)
     {
-        if (!empty($disable = config('df.scripting.disable'))) {
-            switch (strtolower($disable)) {
-                case 'all':
-                    throw new ServiceUnavailableException("All scripting is disabled for this instance.");
-                    break;
-                default:
-                    $type = static::getType();
-                    if (!empty($type) && (false !== stripos($disable, $type))) {
-                        throw new ServiceUnavailableException("Scripting with $type is disabled for this instance.");
-                    }
-                    break;
-            }
-        }
+        DisabledEngines::check(static::getType());
 
         ServiceCacheConfig::setConfig($id, $config, $local_config);
 

@@ -2,8 +2,8 @@
 
 namespace DreamFactory\Core\Script\Models;
 
-use DreamFactory\Core\Exceptions\ServiceUnavailableException;
 use DreamFactory\Core\Models\BaseSystemModel;
+use DreamFactory\Core\Script\Components\DisabledEngines;
 use DreamFactory\Core\Script\Events\EventScriptDeletedEvent;
 use DreamFactory\Core\Script\Events\EventScriptModifiedEvent;
 use Illuminate\Database\Query\Builder;
@@ -94,18 +94,9 @@ class EventScript extends BaseSystemModel
 
     public function validate($data, $throwException = true)
     {
-        if (!empty($disable = config('df.scripting.disable'))) {
-            switch (strtolower($disable)) {
-                case 'all':
-                    throw new ServiceUnavailableException("All scripting is disabled for this instance.");
-                    break;
-                default:
-                    $type = $data['type'] ?? null;
-                    if (!empty($type) && (false !== stripos($disable, $type))) {
-                        throw new ServiceUnavailableException("Scripting with $type is disabled for this instance.");
-                    }
-                    break;
-            }
+        // An inactive script never runs, so it can still be saved, e.g. switched off, while its engine is disabled.
+        if (!empty($data['is_active'])) {
+            DisabledEngines::check($data['type'] ?? null);
         }
 
         return parent::validate($data, $throwException);

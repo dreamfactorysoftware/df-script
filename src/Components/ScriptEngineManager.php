@@ -2,7 +2,6 @@
 namespace DreamFactory\Core\Script\Components;
 
 use DreamFactory\Core\Script\Contracts\ScriptEngineTypeInterface;
-use DreamFactory\Core\Exceptions\ServiceUnavailableException;
 use DreamFactory\Core\Script\Engines\NodeJs;
 use DreamFactory\Core\Script\Engines\Php;
 use DreamFactory\Core\Script\Engines\Python;
@@ -180,18 +179,7 @@ class ScriptEngineManager
      */
     public function makeEngine($type, array $script_config = [])
     {
-        if (!empty($disable = config('df.scripting.disable'))) {
-            switch (strtolower($disable)) {
-                case 'all':
-                    throw new ServiceUnavailableException("All scripting is disabled for this instance.");
-                    break;
-                default:
-                    if (!empty($type) && (false !== stripos($disable, $type))) {
-                        throw new ServiceUnavailableException("Scripting with $type is disabled for this instance.");
-                    }
-                    break;
-            }
-        }
+        DisabledEngines::check($type);
 
         $config = $this->getConfig($type);
 
