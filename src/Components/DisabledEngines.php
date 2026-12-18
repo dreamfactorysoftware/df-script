@@ -3,10 +3,12 @@
 namespace DreamFactory\Core\Script\Components;
 
 use DreamFactory\Core\Exceptions\ServiceUnavailableException;
+use DreamFactory\Core\Utility\ScriptingSetting;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Reads the df.scripting.disable setting (DF_SCRIPTING_DISABLE) and tells whether a script engine type may be used.
+ * The setting is split into names by DreamFactory\Core\Utility\ScriptingSetting, which other packages use as well.
  *
  * The setting is a list of names, separated by commas, spaces or other punctuation, compared without regard to case:
  *  - empty or not set, or one of "false", "0", "no", "off": every engine is available
@@ -24,17 +26,17 @@ class DisabledEngines
     /**
      * Name that turns off every engine.
      */
-    const ALL = 'all';
+    const ALL = ScriptingSetting::ALL;
 
     /**
      * Whole values that turn off every engine, as "all" does.
      */
-    const ON_VALUES = ['true', '1', 'yes', 'on'];
+    const ON_VALUES = ScriptingSetting::ON_VALUES;
 
     /**
      * Whole values that leave every engine available.
      */
-    const OFF_VALUES = ['false', '0', 'no', 'off'];
+    const OFF_VALUES = ScriptingSetting::OFF_VALUES;
 
     /**
      * Names that stand for more than one engine type, or for an engine type of another name.
@@ -59,12 +61,7 @@ class DisabledEngines
      */
     public static function names($setting)
     {
-        $names = [];
-        foreach (static::tokens($setting) as $token) {
-            array_push($names, $token, ...static::parts($token));
-        }
-
-        return array_values(array_unique($names));
+        return ScriptingSetting::names($setting);
     }
 
     /**
@@ -76,26 +73,7 @@ class DisabledEngines
      */
     protected static function tokens($setting)
     {
-        if (is_array($setting)) {
-            $setting = implode(',', array_filter($setting, 'is_scalar'));
-        } elseif (is_bool($setting)) {
-            $setting = $setting ? static::ALL : '';
-        } elseif (!is_scalar($setting)) {
-            return [];
-        }
-
-        $setting = strtolower(trim((string)$setting));
-        if (in_array($setting, static::ON_VALUES, true)) {
-            return [static::ALL];
-        }
-        if (in_array($setting, static::OFF_VALUES, true)) {
-            return [];
-        }
-
-        $tokens = preg_split('/[^a-z0-9_\-]+/', $setting, -1, PREG_SPLIT_NO_EMPTY);
-        $tokens = array_filter($tokens, fn($token) => 1 === preg_match('/[a-z0-9]/', $token));
-
-        return array_values(array_unique($tokens));
+        return ScriptingSetting::tokens($setting);
     }
 
     /**
@@ -107,9 +85,7 @@ class DisabledEngines
      */
     protected static function parts($token)
     {
-        $parts = preg_split('/[_\-]+/', $token, -1, PREG_SPLIT_NO_EMPTY);
-
-        return ($parts === [$token]) ? [] : $parts;
+        return ScriptingSetting::parts($token);
     }
 
     /**
@@ -179,7 +155,7 @@ class DisabledEngines
      */
     public static function current()
     {
-        $setting = config('df.scripting.disable');
+        $setting = ScriptingSetting::value();
         static::report($setting);
 
         return static::parse($setting);

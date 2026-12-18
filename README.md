@@ -41,6 +41,21 @@ are ignored like other unrecognized names, which are noted once in the log.
 `all` turns off scripting entirely. A list turns off only the engines it names; the other engines keep working as
 before.
 
+With `all` (or `true`, `1`, `yes`, `on`), other packages also refuse service settings that start a program, load
+native code or use files chosen in a service configuration. They answer 503 when the configuration is saved and when
+the service runs:
+- df-email: a mail command in a local email service configuration (the instance's default command is used);
+- df-core and df-sqldb: SQLite database files outside the SQLite storage folder, and connection statements with
+  `ATTACH` or `VACUUM INTO`;
+- df-hana and df-trino: ODBC driver paths other than the installed driver (registered driver names still work);
+  df-hana, df-databricks and df-trino: connection values with `;`, `{`, `}` or line breaks;
+- df-rws: base and OAuth2 token URLs other than http and https, and cURL options that use files, sockets or engines of
+  the instance, set the URL or protocols, or take a callback;
+- df-mcp-server: function tools, which are then not sent to the daemon and cannot be saved enabled.
+
+See the README of each package. The setting is read for all of them by `DreamFactory\Core\Utility\ScriptingSetting`
+in df-core.
+
 While an engine is turned off:
 - calls to scripted services using it, and API calls that trigger an active event script using it, answer 503;
   queued scripts of that engine are not run (see the note on queue workers below);

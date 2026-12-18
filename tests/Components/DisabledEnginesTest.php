@@ -8,6 +8,7 @@ use DreamFactory\Core\Script\Components\ScriptEngineManager;
 use DreamFactory\Core\Script\Engines\Php;
 use DreamFactory\Core\Script\Models\EventScript;
 use DreamFactory\Core\Script\Models\Python3Config;
+use DreamFactory\Core\Utility\ScriptingSetting;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Support\Facades\Facade;
@@ -125,6 +126,17 @@ class DisabledEnginesTest extends TestCase
     public function testSettingTurnsOffTheNamedEngines($setting, array $expected): void
     {
         $this->assertSame($expected, $this->turnedOff($setting));
+    }
+
+    #[DataProvider('settings')]
+    public function testEveryEngineOffMatchesTheSharedSetting($setting, array $expected): void
+    {
+        // other packages read the setting through df-core's ScriptingSetting
+        $this->assertSame(
+            in_array(DisabledEngines::ALL, DisabledEngines::parse($setting), true),
+            ScriptingSetting::coversAll($setting)
+        );
+        $this->assertSame(DisabledEngines::names($setting), ScriptingSetting::names($setting));
     }
 
     public function testAllCoversEngineTypesAddedByOtherPackages(): void
