@@ -8,6 +8,7 @@ use DreamFactory\Core\Contracts\ServiceResponseInterface;
 use DreamFactory\Core\Enums\ApiOptions;
 use DreamFactory\Core\Enums\ServiceTypeGroups;
 use DreamFactory\Core\Enums\Verbs;
+use DreamFactory\Core\Script\Components\DisabledEngines;
 use DreamFactory\Core\Script\Components\ScriptHandler;
 use DreamFactory\Core\Script\Jobs\ScriptServiceJob;
 use DreamFactory\Core\Services\BaseRestService;
@@ -283,6 +284,9 @@ class Script extends BaseRestService
 
             return ResponseFactory::create($result);
         }
+
+        // Answer before queuing the script or serving a cached response when its engine is turned off.
+        DisabledEngines::check($this->engineType);
 
         if ($this->queued) {
             $job = new ScriptServiceJob($this->getServiceId(), $this->request, $this->resourcePath,

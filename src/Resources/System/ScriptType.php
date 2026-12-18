@@ -3,6 +3,7 @@
 namespace DreamFactory\Core\Script\Resources\System;
 
 use DreamFactory\Core\System\Resources\ReadOnlySystemResource;
+use DreamFactory\Core\Script\Components\DisabledEngines;
 use DreamFactory\Core\Script\Contracts\ScriptEngineTypeInterface;
 use DreamFactory\Core\Exceptions\NotFoundException;
 use DreamFactory\Core\Utility\ResourcesWrapper;
@@ -19,17 +20,22 @@ class ScriptType extends ReadOnlySystemResource
     }
 
     /**
-     * Handles GET action
+     * Handles GET action, listing the script engine types available on this instance
      *
      * @return array
      * @throws \DreamFactory\Core\Exceptions\NotFoundException
      */
     protected function handleGET()
     {
+        $disabled = DisabledEngines::current();
+
         if (!empty($this->resource)) {
             /** @type ScriptEngineTypeInterface $type */
             if (null === $type = ScriptEngineManager::getScriptEngineType($this->resource)) {
                 throw new NotFoundException("Script engine type '{$this->resource}' not found.");
+            }
+            if (DisabledEngines::covers($disabled, $type->getName())) {
+                throw new NotFoundException("Script engine type '{$this->resource}' is not available on this instance.");
             }
 
             return $type->toArray();
@@ -39,7 +45,9 @@ class ScriptType extends ReadOnlySystemResource
         $types = ScriptEngineManager::getScriptEngineTypes();
         /** @type ScriptEngineTypeInterface $type */
         foreach ($types as $type) {
-            $resources[] = $type->toArray();
+            if (!DisabledEngines::covers($disabled, $type->getName())) {
+                $resources[] = $type->toArray();
+            }
         }
 
         return ResourcesWrapper::wrapResources($resources);
@@ -55,7 +63,7 @@ class ScriptType extends ReadOnlySystemResource
                 'properties' => [
                     $wrapper => [
                         'type'        => 'array',
-                        'description' => 'Array of registered script types.',
+                        'description' => 'Array of script types available on this instance.',
                         'items'       => [
                             '$ref' => '#/components/schemas/ScriptTypeResponse',
                         ],

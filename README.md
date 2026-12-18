@@ -18,6 +18,54 @@ Edit your project’s composer.json to require the following package.
 		"dreamfactory/df-script": "~0.6.0"
 	}
 
+## Configuration
+
+`DF_SCRIPTING_DISABLE` (config `df.scripting.disable`) turns off script engines for scripted services and event
+scripts. It takes a list of names separated by commas or spaces, without regard to case:
+
+| Value | Engines turned off |
+|-------|--------------------|
+| empty or not set (default) | none |
+| `false`, `0`, `no` or `off` | none |
+| `all` (anywhere in the list) | every engine |
+| `true`, `1`, `yes` or `on` (as the whole value) | every engine, the same as `all` |
+| `php` | PHP |
+| `nodejs` | Node.js |
+| `python` or `python3` | Python and Python3 |
+| `python2` | Python (the `python` engine) only |
+
+For example `DF_SCRIPTING_DISABLE=php,nodejs`. A name joined from others with `-` or `_` (e.g. `php-nodejs`) also
+counts as each of them. `true`, `1`, `yes` and `on` mean `all` only when they are the whole value; inside a list they
+are ignored like other unrecognized names, which are noted once in the log.
+
+`all` turns off scripting entirely. A list turns off only the engines it names; the other engines keep working as
+before.
+
+While an engine is turned off:
+- calls to scripted services using it, and API calls that trigger an active event script using it, answer 503;
+  queued scripts of that engine are not run (see the note on queue workers below);
+- a scripted service using it cannot be created or updated with a script configuration (503). A service created
+  without a configuration is saved, but its calls answer 503 while the engine is off, and adding a configuration to it
+  is refused the same way;
+- an event script using it cannot be saved active (503), but it can be saved inactive;
+- existing scripted services and event scripts using it can still be listed, viewed and deleted;
+- `system/script_type` lists only the engines that are available.
+
+Before turning an engine off, switch off or delete the event scripts that use it
+(`GET /api/v2/system/event_script?filter=type="php"`), since an active one makes the API calls it is attached to
+answer 503. If such a script is attached to the login endpoint (e.g. `system.admin.session.post.pre_process`), admins
+cannot sign in until it is switched off. To recover, either remove the setting for a moment and switch the script off,
+or set `is_active` to `0` for the script in the `event_script` table and run `php artisan cache:clear`.
+
+A scripted service of a turned-off engine can be left as it is (its calls answer 503), deleted, or switched off with
+`PATCH /api/v2/system/service/{id}` and `{"is_active": false}`. Saving its configuration is refused while the engine
+is off.
+
+PHP-FPM and cron usually do not pass the process environment on, so set the value in the `.env` file of the
+installation, in double quotes if it contains spaces (e.g. `DF_SCRIPTING_DISABLE="php, nodejs"`), and run
+`php artisan config:clear` after changing it. Queue workers read the setting when they start: restart them as well,
+e.g. with `php artisan queue:restart`.
+
 ## Feedback and Contributions
 
 * Feedback is welcome in the form of pull requests and/or issues.
