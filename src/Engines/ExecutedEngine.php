@@ -29,6 +29,30 @@ abstract class ExecutedEngine extends BaseEngineAdapter
      */
     const STDERR_LOG_LIMIT = 8192;
 
+    /**
+     * Seconds a connection test to APP_URL may take before scripts call back on 127.0.0.1 instead.
+     */
+    const CALLBACK_PROBE_TIMEOUT = 1.0;
+
+    /**
+     * Seconds the result of that test is reused (in this process and in a small file under storage/framework).
+     */
+    const CALLBACK_PROBE_TTL = 300;
+
+    /**
+     * Connection test results by "host:port": [reachable, checked at].
+     *
+     * @var array<string, array{0: bool, 1: int}>
+     */
+    protected static $callbackProbes = [];
+
+    /**
+     * Replaces the connection test (tests): fn(string $host, int $port, float $timeout): bool
+     *
+     * @var callable|null
+     */
+    public static $callbackConnector = null;
+
     protected $scriptFile = null;
 
     /**
@@ -100,20 +124,35 @@ abstract class ExecutedEngine extends BaseEngineAdapter
      * Where Node.js and Python scripts call DreamFactory back for platform.api requests with a relative path.
      *
      * The address is decided by the server, never by the incoming request: df.scripting.internal_base_url
-     * (DF_SCRIPTING_INTERNAL_BASE_URL) when set, else APP_URL, else the loopback address of the local web server
-     * (127.0.0.1 on the port this request arrived on, using df.scripting.default_protocol).
+     * (DF_SCRIPTING_INTERNAL_BASE_URL) when set; else APP_URL when it is set and this server can connect to it (checked
+     * with a short connection test whose result is reused for a few minutes); else the loopback address of the local
+     * web server (127.0.0.1 on the port this request arrived on, using df.scripting.default_protocol).
      *
      * @return array{protocol:string, host:string} protocol is http or https; host is "name" or "name:port"
      */
     protected static function internalCallTarget()
     {
-        $candidates = [config('df.scripting.internal_base_url'), config('app.url')];
-        foreach ($candidates as $url) {
-            if (is_string($url) && ($target = static::parseBaseUrl($url)) !== null) {
-                return $target;
-            }
+        $configured = config('df.scripting.internal_base_url');
+        if (is_string($configured) && ($target = static::parseBaseUrl($configured)) !== null) {
+            return $target;
+        }
+        // app.url is never empty (the framework default is http://localhost), so APP_URL is read from this package's
+        // own config, which is null when APP_URL is not set
+        $appUrl = config('df.scripting.app_url');
+        if (is_string($appUrl) && ($target = static::parseBaseUrl($appUrl)) !== null && static::canConnect($target)) {
+            return $target;
         }
 
+        return static::loopbackTarget();
+    }
+
+    /**
+     * 127.0.0.1 on the port this request arrived on (no port for the protocol's default port or an unknown one).
+     *
+     * @return array{protocol:string, host:string}
+     */
+    protected static function loopbackTarget()
+    {
         $protocol = strtolower((string)config('df.scripting.default_protocol', 'http')) === 'https' ? 'https' : 'http';
         $port = Arr::get($_SERVER, 'SERVER_PORT');
         $port = is_numeric($port) ? (int)$port : 0;
@@ -124,6 +163,60 @@ abstract class ExecutedEngine extends BaseEngineAdapter
         }
 
         return ['protocol' => $protocol, 'host' => $host];
+    }
+
+    /**
+     * True when this server can open a TCP connection to the target (at most CALLBACK_PROBE_TIMEOUT seconds). The
+     * result is reused for CALLBACK_PROBE_TTL seconds. When the test itself cannot run, the target is used.
+     *
+     * @param array{protocol:string, host:string} $target
+     */
+    protected static function canConnect(array $target)
+    {
+        try {
+            $host = $target['host'];
+            $port = ('https' === $target['protocol']) ? 443 : 80;
+            if (preg_match('/^(.*):(\d+)$/', $host, $m) && substr($m[1], -1) !== ':') {
+                $host = $m[1];
+                $port = (int)$m[2];
+            }
+            $key = strtolower($host) . ':' . $port;
+            $now = time();
+            if (isset(static::$callbackProbes[$key]) && static::$callbackProbes[$key][1] > $now - static::CALLBACK_PROBE_TTL) {
+                return static::$callbackProbes[$key][0];
+            }
+            $file = function_exists('storage_path') ? storage_path('framework/script-callback-' . substr(sha1($key), 0, 12)) : null;
+            if ($file && is_file($file) && ($at = @filemtime($file)) !== false && $at > $now - static::CALLBACK_PROBE_TTL &&
+                in_array($v = @file_get_contents($file), ['0', '1'], true)) {
+                static::$callbackProbes[$key] = [$v === '1', $at];
+
+                return $v === '1';
+            }
+            if (static::$callbackConnector !== null) {
+                $ok = (bool)call_user_func(static::$callbackConnector, $host, $port, static::CALLBACK_PROBE_TIMEOUT);
+            } else {
+                $fp = @stream_socket_client('tcp://' . $host . ':' . $port, $errno, $error, static::CALLBACK_PROBE_TIMEOUT);
+                $ok = is_resource($fp);
+                if ($ok) {
+                    fclose($fp);
+                }
+            }
+            static::$callbackProbes[$key] = [$ok, $now];
+            if ($file) {
+                if (!$ok) {
+                    Log::warning("Scripts call DreamFactory back on 127.0.0.1: APP_URL ($host:$port) cannot be reached " .
+                        'from this server. Set DF_SCRIPTING_INTERNAL_BASE_URL to choose the address.');
+                }
+                $tmp = $file . '.' . bin2hex(random_bytes(3)) . '.tmp';
+                if (@file_put_contents($tmp, $ok ? '1' : '0') !== false) {
+                    @rename($tmp, $file) || @unlink($tmp);
+                }
+            }
+
+            return $ok;
+        } catch (\Throwable $e) {
+            return true;
+        }
     }
 
     /**

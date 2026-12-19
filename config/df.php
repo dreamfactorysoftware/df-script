@@ -11,9 +11,11 @@ return [
         // path to the installed python3 executable
         'python3_path' => env('DF_PYTHON3_PATH'),
         // base URL Node.js and Python scripts use for platform.api calls back to DreamFactory, e.g. http://127.0.0.1;
-        // when unset, APP_URL is used, then 127.0.0.1 on the local web server's port
+        // when unset, APP_URL is used while this server can connect to it, else 127.0.0.1 on the local web server's port
         'internal_base_url' => env('DF_SCRIPTING_INTERNAL_BASE_URL'),
-        // protocol for those calls when neither internal_base_url nor APP_URL is set
+        // APP_URL as set in the environment (null when it is not set; app.url then holds the framework default)
+        'app_url' => env('APP_URL'),
+        // protocol for those calls when 127.0.0.1 is used
         'default_protocol' => env('DF_SCRIPTING_DEFAULT_PROTOCOL', 'http'), // http or https
     ],
 ];
