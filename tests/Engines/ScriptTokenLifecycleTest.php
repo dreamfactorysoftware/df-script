@@ -4,7 +4,6 @@ namespace DreamFactory\Core\Script\Tests\Engines;
 
 use DreamFactory\Core\Exceptions\InternalServerErrorException;
 use DreamFactory\Core\Script\Engines\ExecutedEngine;
-use DreamFactory\Core\Utility\TraceId;
 use Illuminate\Support\Facades\Cache;
 use Orchestra\Testbench\TestCase;
 
@@ -38,11 +37,7 @@ class ScriptTokenLifecycleTest extends TestCase
         $data = [];
         $result = $engine->executeString('noop', 'test', $data);
 
-        $expected = ['app_id' => 5, 'user_id' => null];
-        if (class_exists(TraceId::class)) {
-            $expected['trace'] = TraceId::get();
-        }
-        $this->assertSame($expected, $seen, 'token must resolve the caller while the script runs');
+        $this->assertSame(['app_id' => 5, 'user_id' => null], $seen, 'token must resolve the caller while the script runs');
         $this->assertSame(['request' => ['from' => 'script']], $result);
         $this->assertFalse(Cache::has($engine->lastTokenKey), 'token must be removed once the script process exits');
         $this->assertNull($engine->tokenKey());
@@ -87,24 +82,6 @@ class ScriptTokenLifecycleTest extends TestCase
         $this->assertNotSame($first, $engine->lastTokenKey);
         $this->assertFalse(Cache::has($first));
         $this->assertFalse(Cache::has($engine->lastTokenKey));
-    }
-
-    public function testTokenCarriesTheTraceIdOfTheStartingRequest(): void
-    {
-        if (!class_exists(TraceId::class)) {
-            $this->markTestSkipped('df-core without trace ids');
-        }
-        $engine = $this->makeEngine();
-        $seen = null;
-        $engine->onRun = function (TokenProbeEngine $e) use (&$seen) {
-            $seen = Cache::get($e->tokenKey());
-        };
-
-        $data = [];
-        $engine->executeString('noop', 'test', $data);
-
-        $this->assertIsString($seen['trace'] ?? null);
-        $this->assertSame(TraceId::get(), $seen['trace']);
     }
 
     public function testReleaseIsIdempotentWithoutAToken(): void

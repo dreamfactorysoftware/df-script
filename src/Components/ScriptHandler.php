@@ -4,7 +4,6 @@ namespace DreamFactory\Core\Script\Components;
 use DreamFactory\Core\Contracts\HttpStatusCodeInterface;
 use DreamFactory\Core\Exceptions\InternalServerErrorException;
 use DreamFactory\Core\Exceptions\RestException;
-use DreamFactory\Core\Statistics\StatContext;
 use DreamFactory\Core\Utility\Session;
 use ScriptEngineManager;
 use Log;
@@ -37,9 +36,7 @@ trait ScriptHandler
 
         $engine = ScriptEngineManager::makeEngine($type, $config);
 
-        if (class_exists(StatContext::class)) {
-            StatContext::script((string)$type);
-        }
+        StatisticsNotes::note('script', (string)$type);
 
         $output = null;
         $result = $engine->runScript($script, $identifier, $config, $data, $output);
