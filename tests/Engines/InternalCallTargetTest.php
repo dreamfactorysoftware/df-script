@@ -9,8 +9,8 @@ use Orchestra\Testbench\TestCase;
 
 /**
  * Node.js and Python scripts call DreamFactory back (platform.api with a relative path) on an address the server
- * decides: df.scripting.internal_base_url, else APP_URL while this server can connect to it, else 127.0.0.1 on the
- * local web server's port. The Host header of the request that ran the script is not used.
+ * decides: df.scripting.internal_base_url, else APP_URL, each while this server can connect to it, else 127.0.0.1 on
+ * the local web server's port. The Host header of the request that ran the script is not used.
  */
 class InternalCallTargetTest extends TestCase
 {
@@ -69,7 +69,20 @@ class InternalCallTargetTest extends TestCase
         config(['df.scripting.internal_base_url' => 'http://web:8081/', 'df.scripting.app_url' => 'https://df.example.com']);
 
         $this->assertSame(['protocol' => 'http', 'host' => 'web:8081'], InternalCallTargetProbe::target());
-        $this->assertSame([], $this->probes, 'a configured address is used as it is');
+        $this->assertSame(['web:8081'], $this->probes);
+    }
+
+    public function testConfiguredAddressThatCannotBeReachedFallsBackToLoopback(): void
+    {
+        config(['df.scripting.internal_base_url' => 'http://web:8081', 'df.scripting.app_url' => 'https://df.example.com']);
+        $this->reachable = false;
+        $this->assertSame(['protocol' => 'http', 'host' => '127.0.0.1:8080'], InternalCallTargetProbe::target());
+        $this->assertSame(['web:8081'], $this->probes, 'straight to the loopback address, APP_URL is not tried');
+
+        // the loopback address itself is used as it is
+        config(['df.scripting.internal_base_url' => 'http://127.0.0.1:8080']);
+        $this->assertSame(['protocol' => 'http', 'host' => '127.0.0.1:8080'], InternalCallTargetProbe::target());
+        $this->assertSame(['web:8081'], $this->probes);
     }
 
     public function testAppUrlIsUsedWhenNoInternalBaseUrlIsSet(): void
