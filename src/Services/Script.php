@@ -11,6 +11,7 @@ use DreamFactory\Core\Enums\Verbs;
 use DreamFactory\Core\Script\Components\ScriptHandler;
 use DreamFactory\Core\Script\Jobs\ScriptServiceJob;
 use DreamFactory\Core\Services\BaseRestService;
+use DreamFactory\Core\Statistics\StatContext;
 use DreamFactory\Core\Utility\ResourcesWrapper;
 use DreamFactory\Core\Utility\ResponseFactory;
 use DreamFactory\Core\Utility\Session;
@@ -302,6 +303,10 @@ class Script extends BaseRestService
                     // build cache_key
                     $cacheKey = $this->buildRequestCacheKey();
                     if (null !== $result = $this->getFromCache($cacheKey)) {
+                        if (class_exists(StatContext::class)) {
+                            StatContext::cacheHit();
+                        }
+
                         return $result;
                     }
                     break;
