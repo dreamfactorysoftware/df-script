@@ -10,7 +10,10 @@ return [
         'python_path' => env('DF_PYTHON_PATH'),
         // path to the installed python3 executable
         'python3_path' => env('DF_PYTHON3_PATH'),
-        // protocol to use for Node.js and Python when making internal calls back to DreamFactory
+        // base URL Node.js and Python scripts use for platform.api calls back to DreamFactory, e.g. http://127.0.0.1;
+        // when unset, APP_URL is used, then 127.0.0.1 on the local web server's port
+        'internal_base_url' => env('DF_SCRIPTING_INTERNAL_BASE_URL'),
+        // protocol for those calls when neither internal_base_url nor APP_URL is set
         'default_protocol' => env('DF_SCRIPTING_DEFAULT_PROTOCOL', 'http'), // http or https
     ],
 ];
