@@ -5,6 +5,7 @@ namespace DreamFactory\Core\Script\Engines;
 use DreamFactory\Core\Components\PhpExecutable;
 use DreamFactory\Core\Exceptions\InternalServerErrorException;
 use DreamFactory\Core\Exceptions\ServiceUnavailableException;
+use DreamFactory\Core\Utility\TraceId;
 use DreamFactory\Core\Script\Components\BaseEngineAdapter;
 use \Cache;
 use \Log;
@@ -88,10 +89,15 @@ abstract class ExecutedEngine extends BaseEngineAdapter
     {
         $this->releaseScriptToken();
         $this->scriptTokenKey = 'script-token:' . $token;
-        Cache::put($this->scriptTokenKey, [
+        $entry = [
             'app_id'  => Arr::get($platform, 'session.app.id'),
             'user_id' => Arr::get($platform, 'session.user.id'),
-        ], static::SCRIPT_TOKEN_TTL);
+        ];
+        // The script's platform.api calls continue the trace of the request that started the script
+        if (class_exists(TraceId::class)) {
+            $entry['trace'] = TraceId::get();
+        }
+        Cache::put($this->scriptTokenKey, $entry, static::SCRIPT_TOKEN_TTL);
 
         return $token;
     }
