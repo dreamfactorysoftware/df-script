@@ -185,7 +185,7 @@ abstract class ExecutedEngine extends BaseEngineAdapter
             if (isset(static::$callbackProbes[$key]) && static::$callbackProbes[$key][1] > $now - static::CALLBACK_PROBE_TTL) {
                 return static::$callbackProbes[$key][0];
             }
-            $file = function_exists('storage_path') ? storage_path('framework/script-callback-' . substr(sha1($key), 0, 12)) : null;
+            $file = static::callbackProbeFile($key);
             if ($file && is_file($file) && ($at = @filemtime($file)) !== false && $at > $now - static::CALLBACK_PROBE_TTL &&
                 in_array($v = @file_get_contents($file), ['0', '1'], true)) {
                 static::$callbackProbes[$key] = [$v === '1', $at];
@@ -216,6 +216,22 @@ abstract class ExecutedEngine extends BaseEngineAdapter
             return $ok;
         } catch (\Throwable $e) {
             return true;
+        }
+    }
+
+    /**
+     * File that shares a connection test result between processes, or null when storage is not available.
+     *
+     * @param string $key "host:port"
+     *
+     * @return string|null
+     */
+    protected static function callbackProbeFile($key)
+    {
+        try {
+            return function_exists('storage_path') ? storage_path('framework/script-callback-' . substr(sha1($key), 0, 12)) : null;
+        } catch (\Throwable $e) {
+            return null;
         }
     }
 
