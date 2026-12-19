@@ -97,6 +97,59 @@ abstract class ExecutedEngine extends BaseEngineAdapter
     }
 
     /**
+     * Where Node.js and Python scripts call DreamFactory back for platform.api requests with a relative path.
+     *
+     * The address is decided by the server, never by the incoming request: df.scripting.internal_base_url
+     * (DF_SCRIPTING_INTERNAL_BASE_URL) when set, else APP_URL, else the loopback address of the local web server
+     * (127.0.0.1 on the port this request arrived on, using df.scripting.default_protocol).
+     *
+     * @return array{protocol:string, host:string} protocol is http or https; host is "name" or "name:port"
+     */
+    protected static function internalCallTarget()
+    {
+        $candidates = [config('df.scripting.internal_base_url'), config('app.url')];
+        foreach ($candidates as $url) {
+            if (is_string($url) && ($target = static::parseBaseUrl($url)) !== null) {
+                return $target;
+            }
+        }
+
+        $protocol = strtolower((string)config('df.scripting.default_protocol', 'http')) === 'https' ? 'https' : 'http';
+        $port = Arr::get($_SERVER, 'SERVER_PORT');
+        $port = is_numeric($port) ? (int)$port : 0;
+        $default = ('https' === $protocol) ? 443 : 80;
+        $host = '127.0.0.1';
+        if ($port > 0 && $port <= 65535 && $port !== $default) {
+            $host .= ':' . $port;
+        }
+
+        return ['protocol' => $protocol, 'host' => $host];
+    }
+
+    /**
+     * @param string $url An absolute http or https URL
+     *
+     * @return array{protocol:string, host:string}|null
+     */
+    protected static function parseBaseUrl($url)
+    {
+        $parts = parse_url(trim($url));
+        if (!is_array($parts) || empty($parts['host'])) {
+            return null;
+        }
+        $protocol = strtolower((string)Arr::get($parts, 'scheme', ''));
+        if ('http' !== $protocol && 'https' !== $protocol) {
+            return null;
+        }
+        $host = $parts['host'];
+        if (!empty($parts['port'])) {
+            $host .= ':' . (int)$parts['port'];
+        }
+
+        return ['protocol' => $protocol, 'host' => $host];
+    }
+
+    /**
      * Remove the running script's token from the cache. Safe to call when no
      * token is registered.
      */
