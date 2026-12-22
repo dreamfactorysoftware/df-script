@@ -10,6 +10,7 @@ use DreamFactory\Core\Enums\ServiceTypeGroups;
 use DreamFactory\Core\Enums\Verbs;
 use DreamFactory\Core\Script\Components\DisabledEngines;
 use DreamFactory\Core\Script\Components\ScriptHandler;
+use DreamFactory\Core\Script\Components\StatisticsNotes;
 use DreamFactory\Core\Script\Jobs\ScriptServiceJob;
 use DreamFactory\Core\Services\BaseRestService;
 use DreamFactory\Core\Utility\ResourcesWrapper;
@@ -306,6 +307,8 @@ class Script extends BaseRestService
                     // build cache_key
                     $cacheKey = $this->buildRequestCacheKey();
                     if (null !== $result = $this->getFromCache($cacheKey)) {
+                        StatisticsNotes::note('cacheHit');
+
                         return $result;
                     }
                     break;

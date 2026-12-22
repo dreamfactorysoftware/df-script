@@ -36,6 +36,8 @@ trait ScriptHandler
 
         $engine = ScriptEngineManager::makeEngine($type, $config);
 
+        StatisticsNotes::note('script', (string)$type);
+
         $output = null;
         $result = $engine->runScript($script, $identifier, $config, $data, $output);
 
