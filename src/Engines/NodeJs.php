@@ -62,11 +62,9 @@ class NodeJs extends ExecutedEngine
     {
         $jsonEvent = $this->safeJsonEncode($data, false);
         $jsonPlatform = json_encode($platform, JSON_UNESCAPED_SLASHES);
-        $protocol = config('df.scripting.default_protocol', 'http');
-        $https = Arr::get($_SERVER, 'HTTPS');
-        if ((!empty($https) && ('off' != $https)) || (443 == Arr::get($_SERVER, 'SERVER_PORT'))) {
-            $protocol = "https";
-        }
+        $internal = static::internalCallTarget();
+        $protocol = json_encode($internal['protocol'], JSON_UNESCAPED_SLASHES);
+        $host = json_encode($internal['host'], JSON_UNESCAPED_SLASHES);
         $token = $this->registerScriptToken(bin2hex(random_bytes(32)), $platform);
         $apiKey = Arr::get($platform, 'session.api_key');
         $sessionToken = Arr::get($platform, 'session.session_token');
@@ -82,7 +80,7 @@ _wrapperResult = (function() {
     //noinspection JSUnresolvedVariable
     var _platform = {$jsonPlatform};
     //noinspection JSUnresolvedVariable
-    var _protocol = '{$protocol}';
+    var _protocol = {$protocol};
     //noinspection JSUnresolvedVariable
     var _token = '{$token}';
     //noinspection JSUnresolvedVariable
@@ -90,7 +88,7 @@ _wrapperResult = (function() {
     //noinspection JSUnresolvedVariable
     var _apiKey = '{$apiKey}';
     //noinspection JSUnresolvedVariable
-    var _host = _event.request.headers.host;
+    var _host = {$host};
     //request options
     var _options = {};
     

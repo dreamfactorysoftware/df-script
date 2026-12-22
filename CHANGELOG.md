@@ -3,6 +3,8 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Node.js and Python scripts call DreamFactory back (`platform.api` with a relative path) on DreamFactory's configured internal address: `DF_SCRIPTING_INTERNAL_BASE_URL` when set, else `APP_URL` when it is set, each only while this server can connect to it (a one-second connection test, reused for five minutes); otherwise 127.0.0.1 on the local web server's port. `DF_SCRIPTING_DEFAULT_PROTOCOL` applies to that last case.
 
 ## [0.13.4] - 2026-11-18
 ### Changed

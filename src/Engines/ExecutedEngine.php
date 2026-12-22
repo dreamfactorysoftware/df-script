@@ -29,6 +29,30 @@ abstract class ExecutedEngine extends BaseEngineAdapter
      */
     const STDERR_LOG_LIMIT = 8192;
 
+    /**
+     * Seconds a connection test to APP_URL may take before scripts call back on 127.0.0.1 instead.
+     */
+    const CALLBACK_PROBE_TIMEOUT = 1.0;
+
+    /**
+     * Seconds the result of that test is reused (in this process and in a small file under storage/framework).
+     */
+    const CALLBACK_PROBE_TTL = 300;
+
+    /**
+     * Connection test results by "host:port": [reachable, checked at].
+     *
+     * @var array<string, array{0: bool, 1: int}>
+     */
+    protected static $callbackProbes = [];
+
+    /**
+     * Replaces the connection test (tests): fn(string $host, int $port, float $timeout): bool
+     *
+     * @var callable|null
+     */
+    public static $callbackConnector = null;
+
     protected $scriptFile = null;
 
     /**
@@ -94,6 +118,147 @@ abstract class ExecutedEngine extends BaseEngineAdapter
         ], static::SCRIPT_TOKEN_TTL);
 
         return $token;
+    }
+
+    /**
+     * Where Node.js and Python scripts call DreamFactory back for platform.api requests with a relative path.
+     *
+     * The address is decided by the server, never by the incoming request: df.scripting.internal_base_url
+     * (DF_SCRIPTING_INTERNAL_BASE_URL) when set, else APP_URL when it is set; either only while this server can
+     * connect to it (scripts run on this server; checked with a short connection test whose result is reused for a
+     * few minutes). Otherwise the loopback address of the local web server (127.0.0.1 on the port this request arrived
+     * on, using df.scripting.default_protocol).
+     *
+     * @return array{protocol:string, host:string} protocol is http or https; host is "name" or "name:port"
+     */
+    protected static function internalCallTarget()
+    {
+        $configured = config('df.scripting.internal_base_url');
+        if (is_string($configured) && ($target = static::parseBaseUrl($configured)) !== null) {
+            $loopback = static::loopbackTarget();
+
+            return ($target === $loopback || static::canConnect($target)) ? $target : $loopback;
+        }
+        // app.url is never empty (the framework default is http://localhost), so APP_URL is read from this package's
+        // own config, which is null when APP_URL is not set
+        $appUrl = config('df.scripting.app_url');
+        if (is_string($appUrl) && ($target = static::parseBaseUrl($appUrl)) !== null && static::canConnect($target)) {
+            return $target;
+        }
+
+        return static::loopbackTarget();
+    }
+
+    /**
+     * 127.0.0.1 on the port this request arrived on (no port for the protocol's default port or an unknown one).
+     *
+     * @return array{protocol:string, host:string}
+     */
+    protected static function loopbackTarget()
+    {
+        $protocol = strtolower((string)config('df.scripting.default_protocol', 'http')) === 'https' ? 'https' : 'http';
+        $port = Arr::get($_SERVER, 'SERVER_PORT');
+        $port = is_numeric($port) ? (int)$port : 0;
+        $default = ('https' === $protocol) ? 443 : 80;
+        $host = '127.0.0.1';
+        if ($port > 0 && $port <= 65535 && $port !== $default) {
+            $host .= ':' . $port;
+        }
+
+        return ['protocol' => $protocol, 'host' => $host];
+    }
+
+    /**
+     * True when this server can open a TCP connection to the target (at most CALLBACK_PROBE_TIMEOUT seconds). The
+     * result is reused for CALLBACK_PROBE_TTL seconds. When the test itself cannot run, the target is used.
+     *
+     * @param array{protocol:string, host:string} $target
+     */
+    protected static function canConnect(array $target)
+    {
+        try {
+            $host = $target['host'];
+            $port = ('https' === $target['protocol']) ? 443 : 80;
+            if (preg_match('/^(.*):(\d+)$/', $host, $m) && substr($m[1], -1) !== ':') {
+                $host = $m[1];
+                $port = (int)$m[2];
+            }
+            $key = strtolower($host) . ':' . $port;
+            $now = time();
+            if (isset(static::$callbackProbes[$key]) && static::$callbackProbes[$key][1] > $now - static::CALLBACK_PROBE_TTL) {
+                return static::$callbackProbes[$key][0];
+            }
+            $file = static::callbackProbeFile($key);
+            if ($file && is_file($file) && ($at = @filemtime($file)) !== false && $at > $now - static::CALLBACK_PROBE_TTL &&
+                in_array($v = @file_get_contents($file), ['0', '1'], true)) {
+                static::$callbackProbes[$key] = [$v === '1', $at];
+
+                return $v === '1';
+            }
+            if (static::$callbackConnector !== null) {
+                $ok = (bool)call_user_func(static::$callbackConnector, $host, $port, static::CALLBACK_PROBE_TIMEOUT);
+            } else {
+                $fp = @stream_socket_client('tcp://' . $host . ':' . $port, $errno, $error, static::CALLBACK_PROBE_TIMEOUT);
+                $ok = is_resource($fp);
+                if ($ok) {
+                    fclose($fp);
+                }
+            }
+            static::$callbackProbes[$key] = [$ok, $now];
+            if ($file) {
+                if (!$ok) {
+                    Log::warning("Scripts call DreamFactory back on 127.0.0.1: $host:$port (DF_SCRIPTING_INTERNAL_BASE_URL " .
+                        'or APP_URL) cannot be reached from this server.');
+                }
+                $tmp = $file . '.' . bin2hex(random_bytes(3)) . '.tmp';
+                if (@file_put_contents($tmp, $ok ? '1' : '0') !== false) {
+                    @rename($tmp, $file) || @unlink($tmp);
+                }
+            }
+
+            return $ok;
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+
+    /**
+     * File that shares a connection test result between processes, or null when storage is not available.
+     *
+     * @param string $key "host:port"
+     *
+     * @return string|null
+     */
+    protected static function callbackProbeFile($key)
+    {
+        try {
+            return function_exists('storage_path') ? storage_path('framework/script-callback-' . substr(sha1($key), 0, 12)) : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * @param string $url An absolute http or https URL
+     *
+     * @return array{protocol:string, host:string}|null
+     */
+    protected static function parseBaseUrl($url)
+    {
+        $parts = parse_url(trim($url));
+        if (!is_array($parts) || empty($parts['host'])) {
+            return null;
+        }
+        $protocol = strtolower((string)Arr::get($parts, 'scheme', ''));
+        if ('http' !== $protocol && 'https' !== $protocol) {
+            return null;
+        }
+        $host = $parts['host'];
+        if (!empty($parts['port'])) {
+            $host .= ':' . (int)$parts['port'];
+        }
+
+        return ['protocol' => $protocol, 'host' => $host];
     }
 
     /**
